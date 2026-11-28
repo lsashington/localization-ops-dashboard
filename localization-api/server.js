@@ -1,4 +1,9 @@
 require('dotenv/config');
+
+const { buildPrompt } = require('./prompt');
+const { askLLM } = require('./llm');
+const { getRisk } = require('./risk');
+
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { PrismaClient } = require('./generated/prisma');
 
@@ -33,14 +38,30 @@ app.put('/api/items/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/items/:id', async (req, res) => {
+
+app.delete('/api/items/:id', async (req, res) =>{
   const id = parseInt(req.params.id);
   try{
-    const response = await prisma.contentItem.delete({where: {id}});
+    const response = await prisma.contentItem.delete({where:{id}});
     res.status(200).json(response);
   }catch(err){
     console.log(err);
     res.status(404).json({message: "Could not delete item"});
+  }
+});
+
+app.post('/api/items/:id/explain', async (req, res) => {
+  const id = parseInt(req.params.id);
+  try{
+    const item = await prisma.contentItem.findUnique({where: {id}});
+    if(!item) return res.status(404).json({message:"Could not find item"});
+    const risk = getRisk(item.dueDate, item.status);
+    const prompt = buildPrompt(item, risk);
+    const text = await askLLM(prompt);
+    res.status(200).json({text});
+  }catch(err){
+    console.log(err);
+    res.status(502).json({message: "Our server asked another server and it failed"})
   }
 });
 
