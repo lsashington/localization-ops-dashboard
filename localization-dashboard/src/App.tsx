@@ -49,6 +49,10 @@ function App(){
   const [contentItems, setContentItems] = useState<ContentItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [newItem, setNewItem] = useState<Omit<ContentItem , "id">>({title:"", status: "QA", vendor: "", dueDate: null});
+  const [explainTitle, setExplainTitle] = useState<string | null>(null);
+  const [explainLoading, setExplainLoading] = useState(false);
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [explainError, setExplainError] = useState<string | null>(null);
 
   useEffect (() => {
     const fetchData = async () => {
@@ -119,14 +123,40 @@ function App(){
       const data = await response.json();
 
       if(!response.ok){
-        data.message ?? "Could not create item";
-        throw new Error(data.message);
+        throw new Error(data.message ?? "Could not create item");
       }
     
       setContentItems(prev => [...prev, data]);
       setNewItem({title:"", status: "QA", vendor: "", dueDate: ""});
     }catch(err){
       setError(err instanceof Error ? err.message : "Could not submit")
+    }
+  }
+
+  //handleExplain will ask the AI to explain the Risk Level for the project based on it's ID.
+  async function handleExplain(id: number, title: string){
+    setExplainTitle(title);
+    setExplainLoading(true);
+    setExplanation("");
+    setExplainError("");
+    
+    try{
+      const response = await fetch(`${API_URL}/api/items/${id}/explain`, {
+        method: "POST"
+      });
+      const data = await response.json();
+
+      if(!response.ok){
+        throw new Error(data.message ?? "Could not explain item");
+      }
+
+      setExplainLoading(false);
+      setExplanation(data.text);
+
+    }catch(err){
+      setExplainError(err instanceof Error ? err.message : "Could not explain item");
+    }finally{
+      setExplainLoading(false);
     }
   }
   
@@ -167,6 +197,7 @@ function App(){
           <th><button onClick={() => handleSort("dueDate")}>Due</button></th>
           <th><button onClick={() => handleSort("risk")}>Risk</button></th>
           <th>Actions</th>
+          <th>Ask AI</th>
         </tr>
         </thead>
         <tbody>
@@ -188,11 +219,16 @@ function App(){
               <td>{item.dueDate ? new Date(item.dueDate).toLocaleDateString("en-US", {timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit'}) : "-"}</td>
               <td><span className={`badge badge-${risk}`}><Icon size={14}/>{label}</span></td>
               <td><button onClick={() => deleteItem(item.id)}>DELETE</button></td>
+              <td><button onClick={() => handleExplain(item.id, item.title)} disabled={explainLoading}>Explain</button></td>
             </tr>
             );
           })}
         </tbody>
       </table>
+      {explainTitle && <p>Explanation for: {explainTitle}</p>}
+      {explainLoading && <p>Asking AI...</p>}
+      {explanation && <p>The Results: {explanation}</p>}
+      {explainError && <p>Error: {explainError}</p>}
     </div>
   );
 }
