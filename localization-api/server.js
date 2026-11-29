@@ -1,5 +1,5 @@
 require('dotenv/config');
-
+const  { rateLimit } = require('express-rate-limit');
 const { buildPrompt } = require('./prompt');
 const { askLLM } = require('./llm');
 const { getRisk } = require('./risk');
@@ -12,6 +12,7 @@ const prisma = new PrismaClient({ adapter, log: ['query'] });
 
 const express = require('express');
 const app = express();
+app.set("trust proxy", 1);
 const cors = require('cors');
 
 const VALID_STATUSES = ["QA","Ordered","In Translation","Delivered"];
@@ -50,7 +51,13 @@ app.delete('/api/items/:id', async (req, res) =>{
   }
 });
 
-app.post('/api/items/:id/explain', async (req, res) => {
+const explainLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 6,
+  message: { message : 'Too many attempts, try again in 10 minutes.'} 
+});
+
+app.post('/api/items/:id/explain', explainLimiter, async (req, res) => {
   const id = parseInt(req.params.id);
   try{
     const item = await prisma.contentItem.findUnique({where: {id}});
